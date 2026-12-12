@@ -1,37 +1,24 @@
-import os
-from dotenv import load_dotenv
-from langchain.agents import create_agent
-from langchain_groq import ChatGroq
-from langchain_core.prompts import ChatPromptTemplate
+"""LLM chains for the Writer and Critic stages.
+
+Search and scraping are plain deterministic functions in tools.py, so only the
+two stages that need language reasoning use the LLM.
+"""
+
 from langchain_core.output_parsers import StrOutputParser
-from tools import web_search,scrape_url
-from rich import print
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_groq import ChatGroq
 
+from config import require_env
 
-load_dotenv()
-
-llm = ChatGroq(model='openai/gpt-oss-120b',temperature=0)
-
-def build_search_agent():
-    return create_agent(
-        model=llm,
-        tools=[web_search]
-    )
-
-def build_reader_agent():
-    return create_agent(
-        model=llm,
-        tools=[scrape_url]
-    )
-    
+MODEL_NAME = "openai/gpt-oss-120b"
 
 writer_prompt = ChatPromptTemplate.from_messages(
     [
         ("system","You are an expert research writer. Write clear, structured and insightful reports."),
         ("human","""Write a detailed research report on the topic below
-         
+
          Topic:{topic}
-         
+
          Research Gathered:{research}
 
          Structure the report as :
@@ -39,38 +26,48 @@ writer_prompt = ChatPromptTemplate.from_messages(
          -Key findings (minimum 3 well-explained points)
          -Conclusion
          -Sources (list all URLs found in the research)
-         
+
          Be detailed , factual and professional.
          """)
     ]
 )
 
-writer_chain = writer_prompt | llm | StrOutputParser()
-
 critic_prompt = ChatPromptTemplate.from_messages(
     [
         ("system","You are a sharp and constructive research critic. Be honest and specific."),
         ("human","""Review the research report below and evaluate it strictly
-         
+
          Report : {report}
-         
+
          Respond in the exact format:
-         
+
          Score : X/10
-         
+
          Strength:
          - ...
          - ...
-         
+
          Areas to Improve:
          - ...
          - ...
-         
+
          One line verdict:
          ...
-         
+
          """)
     ]
 )
 
-critic_chain = critic_prompt | llm | StrOutputParser()
+
+def _build_llm() -> ChatGroq:
+    # Built on demand (not at import) so a missing key gives a clear error.
+    require_env("GROQ_API_KEY")
+    return ChatGroq(model=MODEL_NAME, temperature=0)
+
+
+def build_writer_chain():
+    return writer_prompt | _build_llm() | StrOutputParser()
+
+
+def build_critic_chain():
+    return critic_prompt | _build_llm() | StrOutputParser()
