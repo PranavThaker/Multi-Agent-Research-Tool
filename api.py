@@ -8,6 +8,7 @@ can show live progress:
 """
 
 import json
+import logging
 import os
 import queue
 import re
@@ -15,6 +16,7 @@ import threading
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from datetime import datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.responses import StreamingResponse
@@ -22,8 +24,13 @@ from pydantic import BaseModel, Field
 
 import db
 from auth import get_current_user_id
-from config import ConfigError
-from pipeline import PipelineError, run_research_pipeline
+from citations import clean_citation_markers
+from config import ConfigError, setup_logging
+from pdf_export import build_pdf
+from pipeline import PipelineError, parse_score, run_research_pipeline
+
+setup_logging()
+logger = logging.getLogger(__name__)
 
 DAILY_LIMIT = int(os.getenv("DAILY_REPORT_LIMIT", "10"))  # reports per user per 24h
 
@@ -31,6 +38,7 @@ DAILY_LIMIT = int(os.getenv("DAILY_REPORT_LIMIT", "10"))  # reports per user per
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()  # create tables if needed; fails fast if the database is unreachable
+    logger.info("Database ready; daily report limit is %d", DAILY_LIMIT)
     yield
 
 
@@ -41,22 +49,21 @@ class ResearchRequest(BaseModel):
     topic: str = Field(min_length=3, max_length=200)
 
 
-def parse_score(feedback: str | None) -> float | None:
-    """Extract the 'Score : X/10' value from the critic's output, if present."""
-    if not feedback:
-        return None
-    match = re.search(r"Score\s*:\s*(\d+(?:\.\d+)?)\s*/\s*10", feedback, re.IGNORECASE)
-    return float(match.group(1)) if match else None
-
-
 def _result_payload(state: dict) -> dict:
     return {
         "report": state.get("report"),
         "feedback": state.get("feedback"),
         "score": parse_score(state.get("feedback")),
+        "initial_score": state.get("initial_score"),
         "sources": [asdict(s) for s in state.get("sources", [])],
         "scrape_errors": state.get("scrape_errors", []),
     }
+
+
+def _clean_saved_report(record: dict) -> str:
+    """Reports saved before the citation cleanup may still contain <scraped_page> markers."""
+    pairs = [(s["title"], s["url"]) for s in record["sources"]]
+    return clean_citation_markers(record["report"], pairs)
 
 
 @app.get("/api/health")
@@ -70,12 +77,15 @@ def research(
 ) -> StreamingResponse:
     # Each run spends Groq/Tavily quota, so cap how many one account can start per day.
     if db.count_reports_since(user_id) >= DAILY_LIMIT:
+        logger.warning("Daily limit reached for user %s", str(user_id)[:8])
         raise HTTPException(
             status_code=429,
             detail=f"Daily limit of {DAILY_LIMIT} reports reached. Try again tomorrow.",
         )
 
     events: queue.Queue = queue.Queue()
+    user_tag = str(user_id)[:8]  # short id: enough to trace a request, not a full identifier
+    logger.info("Research requested by user %s", user_tag)
 
     def worker() -> None:
         try:
@@ -94,15 +104,23 @@ def research(
                     payload["feedback"],
                     payload["score"],
                     payload["sources"],
+                    initial_score=payload["initial_score"],
                 )
-            except Exception as e:  # still show the report even if saving fails
-                print(f"Failed to save report: {e!r}")
+            except Exception:  # still show the report even if saving fails
+                logger.exception("Failed to save report for user %s", user_tag)
                 payload["id"] = None
             events.put({"type": "result", "data": payload})
         except (ConfigError, ValueError, PipelineError) as e:
-            events.put({"type": "error", "message": str(e)})
-        except Exception as e:  # unexpected: don't leak a stack trace to the client
-            print(f"Unexpected pipeline error: {e!r}")
+            logger.warning("Research failed for user %s: %s", user_tag, e)
+            events.put(
+                {
+                    "type": "error",
+                    "message": str(e),
+                    "rejected": isinstance(e, PipelineError) and e.rejected,
+                }
+            )
+        except Exception:  # unexpected: log the stack trace, don't leak it to the client
+            logger.exception("Unexpected pipeline error for user %s", user_tag)
             events.put({"type": "error", "message": "Unexpected server error. Check the server logs."})
         finally:
             events.put(None)  # sentinel: stream finished
@@ -126,6 +144,7 @@ def get_report(report_id: uuid.UUID, user_id: uuid.UUID = Depends(get_current_us
     report = db.get_report(user_id, report_id)
     if report is None:
         raise HTTPException(status_code=404, detail="Report not found.")
+    report["report"] = _clean_saved_report(report)
     return report
 
 
@@ -134,3 +153,29 @@ def delete_report(report_id: uuid.UUID, user_id: uuid.UUID = Depends(get_current
     if not db.delete_report(user_id, report_id):
         raise HTTPException(status_code=404, detail="Report not found.")
     return Response(status_code=204)
+
+
+@app.get("/api/reports/{report_id}/pdf")
+def download_pdf(report_id: uuid.UUID, user_id: uuid.UUID = Depends(get_current_user_id)) -> Response:
+    r = db.get_report(user_id, report_id)
+    if r is None:
+        raise HTTPException(status_code=404, detail="Report not found.")
+    try:
+        pdf = build_pdf(
+            topic=r["topic"],
+            created_at=datetime.fromisoformat(r["created_at"]),
+            report=_clean_saved_report(r),
+            feedback=r["feedback"],
+            score=r["score"],
+            initial_score=r["initial_score"],
+            sources=r["sources"],
+        )
+    except Exception:
+        logger.exception("PDF generation failed for report %s", report_id)
+        raise HTTPException(status_code=500, detail="Could not generate the PDF for this report.")
+    slug = re.sub(r"[^a-z0-9]+", "-", r["topic"].lower()).strip("-")[:50] or "report"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{slug}.pdf"'},
+    )

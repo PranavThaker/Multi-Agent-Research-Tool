@@ -1,10 +1,19 @@
-const STEPS = ["Searching the web", "Reading sources", "Writing the report", "Reviewing the report"];
+const STEPS = [
+  "Checking the topic",
+  "Searching the web",
+  "Reading sources",
+  "Writing the report",
+  "Reviewing the report",
+];
+// Only shown if the critic scores the first draft low enough to trigger a revision.
+const REVISION_STEP = "Improving the report after review";
 
 export default function Progress({ step }) {
+  const steps = step >= 6 ? [...STEPS, REVISION_STEP] : STEPS;
   return (
     <section className="progress" aria-live="polite" aria-label="Progress">
       <ol>
-        {STEPS.map((label, i) => {
+        {steps.map((label, i) => {
           const n = i + 1;
           const state = n < step ? "done" : n === step ? "active" : "pending";
           return (

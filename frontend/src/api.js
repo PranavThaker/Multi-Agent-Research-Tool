@@ -65,3 +65,25 @@ export async function streamResearch(topic, onEvent, signal) {
   }
   if (buffer.trim()) onEvent(JSON.parse(buffer));
 }
+
+// Downloads the PDF for a saved report. Uses fetch (not a plain link) so the
+// login token can be sent, then saves the response as a file.
+export async function downloadPdf(id, topic) {
+  const res = await fetch(`/api/reports/${id}/pdf`, { headers: await authHeaders() });
+  if (!res.ok) throw await errorFor(res);
+  const blob = await res.blob();
+  saveBlob(blob, `${slugify(topic)}.pdf`);
+}
+
+export function slugify(text) {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "report";
+}
+
+export function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}

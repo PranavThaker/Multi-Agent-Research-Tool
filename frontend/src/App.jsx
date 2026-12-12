@@ -74,6 +74,7 @@ function Research() {
   const [result, setResult] = useState(null);
   const [topic, setTopic] = useState("");
   const [error, setError] = useState("");
+  const [rejected, setRejected] = useState(false); // topic refused by the guardrails
   const controllerRef = useRef(null);
 
   async function handleSubmit(value) {
@@ -86,6 +87,7 @@ function Research() {
     setStep(0);
     setResult(null);
     setError("");
+    setRejected(false);
 
     let finished = false;
     try {
@@ -100,6 +102,7 @@ function Research() {
           } else if (event.type === "error") {
             finished = true;
             setError(event.message);
+            setRejected(Boolean(event.rejected));
             setStatus("error");
           }
         },
@@ -125,7 +128,8 @@ function Research() {
       {status === "running" && <Progress step={step} />}
 
       {status === "error" && (
-        <div className="error" role="alert">
+        <div className={rejected ? "warning" : "error"} role="alert">
+          {rejected && <strong>Topic not accepted. </strong>}
           {error}
         </div>
       )}

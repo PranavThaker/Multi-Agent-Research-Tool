@@ -5,6 +5,7 @@ Supabase user id that owns it. Every query filters by user_id so users can
 only ever see their own reports.
 """
 
+import logging
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -15,6 +16,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from config import require_env
+
+logger = logging.getLogger(__name__)
 
 
 class Base(DeclarativeBase):
@@ -30,6 +33,8 @@ class Report(Base):
     report: Mapped[str] = mapped_column(Text)
     feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Score of the first draft, set only when a revision replaced it.
+    initial_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     sources: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
@@ -62,6 +67,11 @@ def init_db() -> None:
         # With RLS enabled and no policies, that API can read nothing. Our backend
         # connects as the table owner, which is not affected by RLS.
         conn.execute(text("ALTER TABLE reports ENABLE ROW LEVEL SECURITY"))
+        # create_all() never alters an existing table, so add newer columns here.
+        conn.execute(
+            text("ALTER TABLE reports ADD COLUMN IF NOT EXISTS initial_score double precision")
+        )
+    logger.debug("Database tables ready, row level security enabled")
 
 
 def _summary(r: Report) -> dict:
@@ -78,6 +88,7 @@ def _detail(r: Report) -> dict:
         **_summary(r),
         "report": r.report,
         "feedback": r.feedback,
+        "initial_score": r.initial_score,
         "sources": r.sources or [],
     }
 
@@ -89,6 +100,7 @@ def save_report(
     feedback: str | None,
     score: float | None,
     sources: list[dict],
+    initial_score: float | None = None,
 ) -> str:
     with Session(get_engine()) as session:
         row = Report(
@@ -97,6 +109,7 @@ def save_report(
             report=report,
             feedback=feedback,
             score=score,
+            initial_score=initial_score,
             sources=sources,
         )
         session.add(row)

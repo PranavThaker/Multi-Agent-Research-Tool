@@ -4,6 +4,7 @@ Supabase signs tokens with an asymmetric key (ES256). We verify them against the
 project's public keys (JWKS), so no secret is needed on the backend.
 """
 
+import logging
 import os
 import uuid
 from functools import lru_cache
@@ -15,6 +16,8 @@ from jwt import PyJWKClient
 from jwt.exceptions import PyJWKClientConnectionError
 
 from config import require_env
+
+logger = logging.getLogger(__name__)
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -46,6 +49,9 @@ def get_current_user_id(
         )
         return uuid.UUID(payload["sub"])
     except PyJWKClientConnectionError:
+        logger.error("Could not fetch Supabase signing keys")
         raise HTTPException(status_code=503, detail="Could not reach the auth service.")
-    except (jwt.PyJWTError, KeyError, ValueError):
+    except (jwt.PyJWTError, KeyError, ValueError) as e:
+        # Log only the error type, never the token itself.
+        logger.info("Rejected auth token: %s", type(e).__name__)
         raise HTTPException(status_code=401, detail="Session expired. Please log in again.")

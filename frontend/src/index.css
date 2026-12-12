@@ -132,3 +132,11 @@ button.tab.active { color: var(--accent); background: #eef1fd; }
 .history .item { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .history .topic { overflow-wrap: anywhere; }
 .history .meta { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.card .notice { margin: 12px 0 0; }
+
+.warning {
+  margin-top: 24px; padding: 14px 16px; border-radius: 8px;
+  background: #fff6e0; color: #7a4b00; border: 1px solid #f0d9a3;
+}

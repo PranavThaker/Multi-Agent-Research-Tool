@@ -1,4 +1,6 @@
+import { useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { downloadPdf, saveBlob, slugify } from "../api.js";
 import Sources from "./Sources.jsx";
 
 // Open every link in a new tab, safely.
@@ -6,29 +8,55 @@ const markdownComponents = {
   a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
 };
 
-function downloadMarkdown(topic, report) {
-  const blob = new Blob([report], { type: "text/markdown" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  const slug = topic.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);
-  link.href = url;
-  link.download = `${slug || "report"}.md`;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 export default function Report({ topic, result }) {
-  const { report, feedback, score, sources, scrape_errors } = result;
+  const { id, report, feedback, score, initial_score, sources, scrape_errors } = result;
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState("");
+
+  function handleMarkdown() {
+    saveBlob(new Blob([report], { type: "text/markdown" }), `${slugify(topic)}.md`);
+  }
+
+  async function handlePdf() {
+    setPdfBusy(true);
+    setPdfError("");
+    try {
+      await downloadPdf(id, topic);
+    } catch (e) {
+      setPdfError(e.message);
+    } finally {
+      setPdfBusy(false);
+    }
+  }
 
   return (
     <>
       <section className="card">
         <div className="card-header">
           <h2>Report</h2>
-          <button type="button" className="secondary" onClick={() => downloadMarkdown(topic, report)}>
-            Download .md
-          </button>
+          <div className="actions">
+            <button type="button" className="secondary" onClick={handleMarkdown}>
+              Download .md
+            </button>
+            {/* PDFs are built from the saved copy, so they need a saved report id. */}
+            {id && (
+              <button type="button" className="secondary" onClick={handlePdf} disabled={pdfBusy}>
+                {pdfBusy ? "Preparing…" : "Download PDF"}
+              </button>
+            )}
+          </div>
         </div>
+        {pdfError && (
+          <div className="error" role="alert">
+            {pdfError}
+          </div>
+        )}
+        {initial_score !== null && initial_score !== undefined && (
+          <div className="notice">
+            The critic rated the first draft {initial_score}/10, so it was revised once and
+            now scores {score}/10.
+          </div>
+        )}
         <div className="markdown">
           <ReactMarkdown components={markdownComponents}>{report}</ReactMarkdown>
         </div>
@@ -37,7 +65,7 @@ export default function Report({ topic, result }) {
       <section className="card">
         <div className="card-header">
           <h2>Critic review</h2>
-          {score !== null && <span className="score">{score}/10</span>}
+          {score !== null && score !== undefined && <span className="score">{score}/10</span>}
         </div>
         {feedback ? (
           <div className="markdown">
@@ -48,7 +76,7 @@ export default function Report({ topic, result }) {
         )}
       </section>
 
-      <Sources sources={sources} scrapeErrors={scrape_errors} />
+      <Sources sources={sources} scrapeErrors={scrape_errors || []} />
     </>
   );
 }
