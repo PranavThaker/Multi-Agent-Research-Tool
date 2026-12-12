@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Dark theme design tokens (see frontend/design/vellum_night_design_system.md) */
+/* Dark theme design tokens (see frontend/design/design_system.md) */
 @theme {
   --color-primary: #79a98a;
   --color-on-primary: #101714;
@@ -182,11 +182,11 @@
   }
 }
 
-@keyframes vellum-pulse {
+@keyframes soft-pulse {
   50% {
     box-shadow: 0 0 0 5px rgb(121 169 138 / 0.18);
   }
 }
 .step-active {
-  animation: vellum-pulse 1.4s ease-in-out infinite;
+  animation: soft-pulse 1.4s ease-in-out infinite;
 }

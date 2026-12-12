@@ -9,7 +9,6 @@ can show live progress:
 
 import json
 import logging
-import os
 import queue
 import re
 import threading
@@ -17,32 +16,51 @@ import uuid
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Response
-from fastapi.responses import StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import db
 from auth import get_current_user_id
 from citations import clean_citation_markers
-from config import ConfigError, setup_logging
+from config import ConfigError, settings, setup_logging, validate_api_config
 from pdf_export import build_pdf
 from pipeline import PipelineError, parse_score, run_research_pipeline
 
 setup_logging()
 logger = logging.getLogger(__name__)
 
-DAILY_LIMIT = int(os.getenv("DAILY_REPORT_LIMIT", "10"))  # reports per user per 24h
+DAILY_LIMIT = settings.daily_report_limit  # reports per user per 24h
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_api_config()  # fail fast if a key or URL is missing
     db.init_db()  # create tables if needed; fails fast if the database is unreachable
     logger.info("Database ready; daily report limit is %d", DAILY_LIMIT)
     yield
 
 
-app = FastAPI(title="Multi-Agent Research Tool", lifespan=lifespan)
+app = FastAPI(
+    title="AI Research Tool",
+    lifespan=lifespan,
+    docs_url="/docs" if settings.enable_docs else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if settings.enable_docs else None,
+)
+
+# Only needed when the frontend is hosted on a different origin than this API.
+if settings.cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
 
 class ResearchRequest(BaseModel):
@@ -56,7 +74,6 @@ def _result_payload(state: dict) -> dict:
         "score": parse_score(state.get("feedback")),
         "initial_score": state.get("initial_score"),
         "sources": [asdict(s) for s in state.get("sources", [])],
-        "scrape_errors": state.get("scrape_errors", []),
     }
 
 
@@ -64,6 +81,15 @@ def _clean_saved_report(record: dict) -> str:
     """Reports saved before the citation cleanup may still contain <scraped_page> markers."""
     pairs = [(s["title"], s["url"]) for s in record["sources"]]
     return clean_citation_markers(record["report"], pairs)
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    return response
 
 
 @app.get("/api/health")
@@ -179,3 +205,23 @@ def download_pdf(report_id: uuid.UUID, user_id: uuid.UUID = Depends(get_current_
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{slug}.pdf"'},
     )
+
+
+# ---- Serve the built frontend (optional) -------------------------------------------
+# If frontend/dist exists (after `npm run build`), the API serves it too, so the whole
+# app can run as a single service. Registered last so /api routes always win.
+_dist = Path(settings.frontend_dist)
+if not _dist.is_absolute():
+    _dist = Path(__file__).resolve().parent / _dist
+if (_dist / "index.html").is_file():
+    if (_dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=_dist / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str) -> FileResponse:
+        if path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found.")
+        candidate = (_dist / path).resolve()
+        if path and candidate.is_file() and _dist.resolve() in candidate.parents:
+            return FileResponse(candidate)
+        return FileResponse(_dist / "index.html")

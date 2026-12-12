@@ -8,9 +8,9 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
 
-from config import require_env
+from config import require_env, settings
 
-MODEL_NAME = "openai/gpt-oss-120b"
+MODEL_NAME = settings.model_name
 
 writer_prompt = ChatPromptTemplate.from_messages(
     [

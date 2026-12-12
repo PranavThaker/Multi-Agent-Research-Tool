@@ -6,7 +6,6 @@ only ever see their own reports.
 """
 
 import logging
-import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -15,7 +14,7 @@ from sqlalchemy import JSON, DateTime, Float, String, Text, Uuid, create_engine,
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-from config import require_env
+from config import secret
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +42,7 @@ class Report(Base):
 
 @lru_cache
 def get_engine() -> Engine:
-    require_env("DATABASE_URL")
-    url = os.environ["DATABASE_URL"].strip()
+    url = secret("DATABASE_URL")
     # Use the psycopg (v3) driver. prepare_threshold=None keeps it safe behind
     # Supabase's connection pooler.
     if url.startswith("postgresql://"):

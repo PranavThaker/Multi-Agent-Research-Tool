@@ -1,11 +1,11 @@
 ---
-name: "Vellum Night — Dark Forest Intelligence"
+name: "Dark Forest Intelligence"
 description: "Dark-mode editorial research design system using deep forest-slate surfaces and muted botanical sage accents."
 ---
 
 ## Overview
 
-Vellum Night adapts the Vellum Editorial Intelligence system for low-light analytical reading and extended research sessions. It replaces warm archival paper with deep forest-charcoal surfaces (`#101714`, `#141D18`, `#1B2720`, `#23332B`), crisp botanical sage (`#79A98A`) for verified actions, and high-legibility mist-white typography (`#E6EDE7`) bounded by subtle forest borders (`#2B3930`).
+This dark theme adapts the light-mode editorial system for low-light analytical reading and extended research sessions. It replaces warm archival paper with deep forest-charcoal surfaces (`#101714`, `#141D18`, `#1B2720`, `#23332B`), crisp botanical sage (`#79A98A`) for verified actions, and high-legibility mist-white typography (`#E6EDE7`) bounded by subtle forest borders (`#2B3930`).
 
 ### Do's and Don'ts
 - **Do** preserve the exact surface hierarchy: `#101714` main canvas, `#141D18` sidebar, `#1B2720` cards, and `#23332B` elevated surfaces.
@@ -167,7 +167,7 @@ typography:
 
 ## Layout & Spacing
 
-Desktop-first application shell built on an 8px spacing rhythm, matching the light-mode Vellum layout verbatim.
+Desktop-first application shell built on an 8px spacing rhythm, matching the light-mode layout verbatim.
 
 ```yaml
 spacing:
@@ -186,7 +186,7 @@ Tonal layering across `#101714` (canvas), `#141D18` (sidebar), `#1B2720` (cards)
 
 ## Shapes
 
-Architectural, restrained corner radii matching the primary Vellum system.
+Architectural, restrained corner radii matching the primary light-mode system.
 
 ```yaml
 rounded:
@@ -219,4 +219,4 @@ motion:
 
 ## Voice & Content Strategy
 
-Analytical, transparent, and calm. Identical terminology and formatting to Vellum Editorial Intelligence.
+Analytical, transparent, and calm. Identical terminology and formatting to the light-mode system.

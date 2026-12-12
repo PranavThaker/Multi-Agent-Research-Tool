@@ -1,6 +1,10 @@
 import { supabase } from "./supabase.js";
 import { slugify } from "./lib/format.js";
 
+// Base URL of the API. Empty = same origin (dev proxy, or the API serving the built frontend).
+// Set VITE_API_URL only if the frontend is hosted separately from the backend.
+const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+
 async function authHeaders() {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -26,7 +30,7 @@ async function errorFor(res) {
 }
 
 async function request(path, options = {}) {
-  const res = await fetch(path, {
+  const res = await fetch(API + path, {
     ...options,
     headers: { ...(options.headers || {}), ...(await authHeaders()) },
   });
@@ -41,7 +45,7 @@ export const deleteReport = (id) => request(`/api/reports/${id}`, { method: "DEL
 // Calls POST /api/research and reads the NDJSON event stream.
 // onEvent receives: {type:"step"|"result"|"error", ...}
 export async function streamResearch(topic, onEvent, signal) {
-  const res = await fetch("/api/research", {
+  const res = await fetch(`${API}/api/research`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(await authHeaders()) },
     body: JSON.stringify({ topic }),
@@ -70,7 +74,7 @@ export async function streamResearch(topic, onEvent, signal) {
 // Downloads the PDF for a saved report. Uses fetch (not a plain link) so the
 // login token can be sent, then saves the response as a file.
 export async function downloadPdf(id, topic) {
-  const res = await fetch(`/api/reports/${id}/pdf`, { headers: await authHeaders() });
+  const res = await fetch(`${API}/api/reports/${id}/pdf`, { headers: await authHeaders() });
   if (!res.ok) throw await errorFor(res);
   const blob = await res.blob();
   saveBlob(blob, `${slugify(topic)}.pdf`);

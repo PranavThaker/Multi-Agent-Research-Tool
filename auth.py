@@ -5,7 +5,6 @@ project's public keys (JWKS), so no secret is needed on the backend.
 """
 
 import logging
-import os
 import uuid
 from functools import lru_cache
 
@@ -15,7 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 from jwt.exceptions import PyJWKClientConnectionError
 
-from config import require_env
+from config import secret
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +22,7 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def _base_url() -> str:
-    require_env("SUPABASE_URL")
-    return os.environ["SUPABASE_URL"].strip().rstrip("/")
+    return secret("SUPABASE_URL").rstrip("/")
 
 
 @lru_cache

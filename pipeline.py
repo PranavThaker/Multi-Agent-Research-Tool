@@ -7,15 +7,15 @@ from typing import Callable
 
 from agents import build_critic_chain, build_revision_chain, build_writer_chain
 from citations import clean_citation_markers
-from config import ConfigError, require_env, setup_logging
+from config import ConfigError, require_env, settings, setup_logging
 from guardrails import TopicRejected, check_topic
 from tools import ScrapeError, Source, retry_api, scrape_url, search_web
 
 logger = logging.getLogger(__name__)
 
-MAX_SOURCES = 5       # sources requested from the search API
-PAGES_TO_READ = 3     # successfully scraped pages we want to collect
-REVISION_THRESHOLD = 7  # reports scoring below this get one revision pass
+MAX_SOURCES = settings.max_sources              # sources requested from the search API
+PAGES_TO_READ = settings.pages_to_read          # successfully scraped pages we want to collect
+REVISION_THRESHOLD = settings.revision_threshold  # reports scoring below this get one revision pass
 
 # A scraped page must not be able to close its own <scraped_page> wrapper and
 # "escape" into the instructions part of the prompt.
@@ -115,20 +115,17 @@ def run_research_pipeline(
     logger.info("Step 3/5: reading sources")
     notify(3, "Reading sources")
     pages: list[str] = []
-    scrape_errors: list[str] = []
     for source in sources:
         if len(pages) >= PAGES_TO_READ:
             break
         try:
             text = scrape_url(source.url)
         except ScrapeError as e:
-            scrape_errors.append(f"{source.url}: {e}")
             logger.warning("Skipped %s (%s)", source.url, e)
             continue
         pages.append(_format_page(source, text))
         logger.info("Read %s (%d chars)", source.url, len(text))
 
-    state["scrape_errors"] = scrape_errors
     if pages:
         state["scraped_content"] = "\n\n".join(pages)
     else:

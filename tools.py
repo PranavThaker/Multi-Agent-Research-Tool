@@ -2,7 +2,6 @@
 
 import ipaddress
 import logging
-import os
 import socket
 import time
 from dataclasses import dataclass
@@ -19,11 +18,11 @@ from tenacity import (
     wait_exponential,
 )
 
-from config import ConfigError, require_env
+from config import ConfigError, secret, settings
 
 logger = logging.getLogger(__name__)
 
-MAX_SCRAPE_CHARS = 4000
+MAX_SCRAPE_CHARS = settings.max_scrape_chars
 SNIPPET_CHARS = 500
 REQUEST_TIMEOUT = 8
 ALLOWED_CONTENT_TYPES = ("text/html", "application/xhtml+xml", "text/plain")
@@ -64,8 +63,7 @@ def search_web(query: str, max_results: int = 5) -> list[Source]:
 
     URLs come straight from the API response, so they cannot be altered or invented.
     """
-    require_env("TAVILY_API_KEY")
-    client = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
+    client = TavilyClient(api_key=secret("TAVILY_API_KEY"))
     response = client.search(query=query, max_results=max_results)
 
     sources = []
