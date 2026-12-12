@@ -1,147 +1,192 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase.js";
-import { streamResearch } from "./api.js";
+import { deleteReport, getReport, listReports, streamResearch } from "./api.js";
 import AuthForm from "./components/AuthForm.jsx";
-import TopicForm from "./components/TopicForm.jsx";
-import Progress from "./components/Progress.jsx";
-import Report from "./components/Report.jsx";
+import Sidebar from "./components/Sidebar.jsx";
+import Dashboard from "./components/Dashboard.jsx";
 import History from "./components/History.jsx";
+import ReportView from "./components/ReportView.jsx";
+import Icon from "./components/Icon.jsx";
 
 export default function App() {
-  const [session, setSession] = useState(undefined); // undefined = still loading
-  const [view, setView] = useState("research"); // research | history
+  const [session, setSession] = useState(undefined); // undefined = still checking
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
     return () => data.subscription.unsubscribe();
   }, []);
 
   if (session === undefined) return null;
-
-  return (
-    <main className="container">
-      <header>
-        <h1>Multi-Agent Research Tool</h1>
-        <p className="subtitle">
-          Enter a topic. The tool searches the web, reads sources, writes a report and reviews it.
-        </p>
-      </header>
-
-      {!session ? (
-        <AuthForm />
-      ) : (
-        <>
-          <nav className="topbar" aria-label="Main">
-            <div className="tabs">
-              <button
-                type="button"
-                className={view === "research" ? "tab active" : "tab"}
-                onClick={() => setView("research")}
-              >
-                New research
-              </button>
-              <button
-                type="button"
-                className={view === "history" ? "tab active" : "tab"}
-                onClick={() => setView("history")}
-              >
-                History
-              </button>
-            </div>
-            <div className="user">
-              <span className="email">{session.user.email}</span>
-              <button type="button" className="secondary small" onClick={() => supabase.auth.signOut()}>
-                Log out
-              </button>
-            </div>
-          </nav>
-
-          {/* Research stays mounted so a running job isn't lost when switching tabs. */}
-          <div hidden={view !== "research"}>
-            <Research />
-          </div>
-          {view === "history" && <History />}
-        </>
-      )}
-    </main>
-  );
+  if (!session) return <AuthForm />;
+  return <Workspace email={session.user.email} />;
 }
 
-function Research() {
-  const [status, setStatus] = useState("idle"); // idle | running | done | error
+function Workspace({ email }) {
+  const [view, setView] = useState("new"); // new | history | report
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // history list (summaries)
+  const [history, setHistory] = useState(null);
+  const [historyError, setHistoryError] = useState("");
+
+  // the report on screen
+  const [report, setReport] = useState(null);
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState("");
+  const [returnTo, setReturnTo] = useState("new");
+
+  // research run (kept here so it survives switching pages)
+  const [running, setRunning] = useState(false);
   const [step, setStep] = useState(0);
-  const [result, setResult] = useState(null);
   const [topic, setTopic] = useState("");
   const [error, setError] = useState("");
-  const [rejected, setRejected] = useState(false); // topic refused by the guardrails
-  const controllerRef = useRef(null);
+  const [rejected, setRejected] = useState(false);
+  const abortRef = useRef(null);
 
-  async function handleSubmit(value) {
-    controllerRef.current?.abort();
+  const refreshHistory = useCallback(async () => {
+    try {
+      setHistory(await listReports());
+      setHistoryError("");
+    } catch (e) {
+      setHistoryError(e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshHistory();
+  }, [refreshHistory]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  function navigate(next) {
+    setView(next);
+    setMenuOpen(false);
+    if (next === "history") refreshHistory();
+  }
+
+  async function startResearch(text) {
     const controller = new AbortController();
-    controllerRef.current = controller;
-
-    setTopic(value);
-    setStatus("running");
-    setStep(0);
-    setResult(null);
+    abortRef.current = controller;
+    setRunning(true);
+    setStep(1);
+    setTopic(text);
     setError("");
     setRejected(false);
-
-    let finished = false;
     try {
       await streamResearch(
-        value,
+        text,
         (event) => {
           if (event.type === "step") setStep(event.step);
-          else if (event.type === "result") {
-            finished = true;
-            setResult(event.data);
-            setStatus("done");
-          } else if (event.type === "error") {
-            finished = true;
+          else if (event.type === "error") {
             setError(event.message);
             setRejected(Boolean(event.rejected));
-            setStatus("error");
+          } else if (event.type === "result") {
+            setReport({ topic: text, created_at: new Date().toISOString(), ...event.data });
+            setReturnTo("new");
+            setView("report");
+            refreshHistory();
           }
         },
         controller.signal
       );
-      if (!finished) throw new Error("The connection closed before a result arrived.");
     } catch (e) {
-      if (e.name === "AbortError") return;
-      setError(e.message);
-      setStatus("error");
+      if (e.name !== "AbortError") setError(e.message);
+    } finally {
+      setRunning(false);
+      setStep(0);
     }
   }
 
-  function handleCancel() {
-    controllerRef.current?.abort();
-    setStatus("idle");
+  function cancelResearch() {
+    abortRef.current?.abort();
   }
 
+  async function openReport(id, from) {
+    setOpening(true);
+    setOpenError("");
+    try {
+      setReport(await getReport(id));
+      setReturnTo(from);
+      setView("report");
+    } catch (e) {
+      setOpenError(e.message);
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  async function removeReport(id) {
+    try {
+      await deleteReport(id);
+      setHistory((items) => items.filter((r) => r.id !== id));
+      if (report?.id === id) setReport(null);
+    } catch (e) {
+      setHistoryError(e.message);
+    }
+  }
+
+  const page =
+    view === "report" && report ? (
+      <ReportView key={report.id || "unsaved"} report={report} onBack={() => navigate(returnTo)} />
+    ) : view === "history" ? (
+      <History
+        items={history}
+        loading={!history && !historyError}
+        error={historyError || openError}
+        onOpen={(id) => openReport(id, "history")}
+        onDelete={removeReport}
+        onNew={() => navigate("new")}
+      />
+    ) : (
+      <Dashboard
+        running={running}
+        step={step}
+        topic={topic}
+        error={error || openError}
+        rejected={rejected}
+        onSubmit={startResearch}
+        onCancel={cancelResearch}
+        history={history}
+        historyError={historyError}
+        onOpen={(id) => openReport(id, "new")}
+        onDelete={removeReport}
+        onSeeAll={() => navigate("history")}
+      />
+    );
+
   return (
-    <>
-      <TopicForm running={status === "running"} onSubmit={handleSubmit} onCancel={handleCancel} />
+    <div className="flex min-h-screen flex-col lg:flex-row">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-outline-variant bg-surface-container-low px-gutter-md py-3 lg:hidden">
+        <div className="flex items-center gap-gutter-sm"><span className="flex h-7 w-7 items-center justify-center rounded bg-primary text-on-primary" aria-hidden="true"><Icon name="travel_explore" size={18} /></span><span className="font-headline text-headline-sm text-on-surface">AI Research Tool</span></div>
+        <button
+          type="button"
+          onClick={() => setMenuOpen(true)}
+          aria-label="Open navigation menu"
+          className="inline-flex h-9 w-9 items-center justify-center rounded text-on-surface-variant transition-colors duration-100 hover:bg-surface-container hover:text-on-surface"
+        >
+          <Icon name="menu" size={20} />
+        </button>
+      </header>
 
-      {status === "running" && <Progress step={step} />}
+      <Sidebar
+        view={view}
+        onNavigate={navigate}
+        email={email}
+        onLogout={() => supabase.auth.signOut()}
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        running={running}
+      />
 
-      {status === "error" && (
-        <div className={rejected ? "warning" : "error"} role="alert">
-          {rejected && <strong>Topic not accepted. </strong>}
-          {error}
-        </div>
-      )}
-
-      {status === "done" && result && (
-        <>
-          {result.id === null && (
-            <div className="notice">This report could not be saved to your history.</div>
-          )}
-          <Report topic={topic} result={result} />
-        </>
-      )}
-    </>
+      <div className="relative min-w-0 flex-1">
+        {opening && (
+          <div className="absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-surface-container">
+            <div className="step-active h-full w-1/3 bg-primary" />
+          </div>
+        )}
+        {page}
+      </div>
+    </div>
   );
 }

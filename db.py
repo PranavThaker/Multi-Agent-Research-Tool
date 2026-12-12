@@ -128,11 +128,31 @@ def count_reports_since(user_id: uuid.UUID, hours: int = 24) -> int:
 
 
 def list_reports(user_id: uuid.UUID) -> list[dict]:
+    """Summaries for the history table. Selects only small columns, never the report text."""
     with Session(get_engine()) as session:
-        rows = session.scalars(
-            select(Report).where(Report.user_id == user_id).order_by(Report.created_at.desc())
+        rows = session.execute(
+            select(
+                Report.id,
+                Report.topic,
+                Report.score,
+                Report.initial_score,
+                Report.created_at,
+                func.json_array_length(Report.sources).label("source_count"),
+            )
+            .where(Report.user_id == user_id)
+            .order_by(Report.created_at.desc())
         ).all()
-        return [_summary(r) for r in rows]
+        return [
+            {
+                "id": str(r.id),
+                "topic": r.topic,
+                "score": r.score,
+                "revised": r.initial_score is not None,
+                "source_count": r.source_count or 0,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in rows
+        ]
 
 
 def get_report(user_id: uuid.UUID, report_id: uuid.UUID) -> dict | None:

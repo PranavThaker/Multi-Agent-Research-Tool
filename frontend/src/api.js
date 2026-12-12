@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js";
+import { slugify } from "./lib/format.js";
 
 async function authHeaders() {
   const { data } = await supabase.auth.getSession();
@@ -73,10 +74,6 @@ export async function downloadPdf(id, topic) {
   if (!res.ok) throw await errorFor(res);
   const blob = await res.blob();
   saveBlob(blob, `${slugify(topic)}.pdf`);
-}
-
-export function slugify(text) {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "report";
 }
 
 export function saveBlob(blob, filename) {
