@@ -1,19 +1,52 @@
+import { supabase } from "./supabase.js";
+
+async function authHeaders() {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+// Turn a failed response into a readable Error. A 401 means the session is no
+// longer valid, so sign out and let the UI show the login page.
+async function errorFor(res) {
+  if (res.status === 401) {
+    await supabase.auth.signOut();
+    return new Error("Your session expired. Please log in again.");
+  }
+  let detail = "";
+  try {
+    const body = await res.json();
+    detail = typeof body.detail === "string" ? body.detail : "";
+  } catch {
+    /* not JSON */
+  }
+  if (res.status === 422) return new Error("Topic must be between 3 and 200 characters.");
+  return new Error(detail || `Server error (${res.status}). Is the backend running?`);
+}
+
+async function request(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { ...(options.headers || {}), ...(await authHeaders()) },
+  });
+  if (!res.ok) throw await errorFor(res);
+  return res.status === 204 ? null : res.json();
+}
+
+export const listReports = () => request("/api/reports");
+export const getReport = (id) => request(`/api/reports/${id}`);
+export const deleteReport = (id) => request(`/api/reports/${id}`, { method: "DELETE" });
+
 // Calls POST /api/research and reads the NDJSON event stream.
 // onEvent receives: {type:"step"|"result"|"error", ...}
 export async function streamResearch(topic, onEvent, signal) {
   const res = await fetch("/api/research", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(await authHeaders()) },
     body: JSON.stringify({ topic }),
     signal,
   });
-
-  if (res.status === 422) {
-    throw new Error("Topic must be between 3 and 200 characters.");
-  }
-  if (!res.ok || !res.body) {
-    throw new Error(`Server error (${res.status}). Is the backend running?`);
-  }
+  if (!res.ok || !res.body) throw await errorFor(res);
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

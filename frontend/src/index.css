@@ -88,3 +88,47 @@ input:focus-visible, button:focus-visible, a:focus-visible {
   .row { flex-direction: column; }
   h1 { font-size: 1.5rem; }
 }
+
+/* ---- auth, navigation, history ---- */
+.auth-form { max-width: 420px; margin: 24px auto 0; display: flex; flex-direction: column; gap: 6px; }
+.auth-form label { font-weight: 600; margin-top: 8px; }
+.auth-form input {
+  padding: 10px 12px; font-size: 1rem; border: 1px solid var(--border); border-radius: 8px;
+}
+.auth-form button[type="submit"] { margin-top: 16px; }
+.auth-form .error, .auth-form .notice { margin-top: 12px; }
+.switch { margin: 12px 0 0; text-align: center; color: var(--muted); }
+.notice {
+  margin-top: 16px; padding: 12px 16px; border-radius: 8px;
+  background: #eef6ee; color: #1f5f2c; border: 1px solid #c5e1c9;
+}
+
+button.link {
+  padding: 0; font-weight: 600; color: var(--accent); background: none; border: 0; text-align: left;
+}
+button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
+button.small { padding: 5px 12px; font-size: 0.9rem; }
+button.back { margin-top: 24px; }
+
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+}
+.tabs { display: flex; gap: 4px; }
+button.tab {
+  color: var(--muted); background: transparent; border: 0; border-radius: 8px; padding: 8px 14px;
+}
+button.tab:hover:not(:disabled) { background: #e8ebf2; }
+button.tab.active { color: var(--accent); background: #eef1fd; }
+.user { display: flex; align-items: center; gap: 10px; }
+.email { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+
+.history { list-style: none; margin: 12px 0 0; padding: 0; }
+.history li {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 0; border-top: 1px solid var(--border);
+}
+.history li:first-child { border-top: 0; }
+.history .item { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.history .topic { overflow-wrap: anywhere; }
+.history .meta { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
