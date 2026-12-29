@@ -5,7 +5,7 @@ import Icon from "./Icon.jsx";
 const inputClass =
   "w-full rounded-base border border-outline-variant bg-surface-container-lowest px-3 py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant transition-colors duration-100 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary";
 
-export default function AuthForm() {
+export default function AuthForm({ onBack }) {
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -43,6 +43,12 @@ export default function AuthForm() {
   return (
     <div className="flex min-h-screen items-center justify-center px-gutter-md py-gutter-xl">
       <div className="flex w-full max-w-md flex-col gap-gutter-lg">
+        {onBack && (
+          <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 self-start font-label text-label-md text-on-surface-variant hover:text-primary">
+            <Icon name="arrow_back" size={16} />
+            Back to sample reports
+          </button>
+        )}
         <div className="flex items-center gap-2.5"><span className="flex h-9 w-9 items-center justify-center rounded bg-primary text-on-primary" aria-hidden="true"><Icon name="travel_explore" size={20} /></span><span className="font-headline text-headline-md text-on-surface">AI Research Tool</span></div>
 
         <div className="flex flex-col gap-gutter-sm">

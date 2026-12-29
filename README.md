@@ -4,6 +4,8 @@ Type a topic and get a structured, source-cited research report that an independ
 
 It is a web app with login, a private history of your reports, and Markdown and PDF export. The backend is a small pipeline of deterministic steps (search, scrape) and LLM steps (guardrail, writer, critic, reviser).
 
+**Live demo:** <https://multi-agent-research-tool-7tui.onrender.com> (hosted on a free plan, so the first load after a quiet spell can take about a minute).
+
 ## What it does
 
 1. **Checks the topic.** Junk, prompt-injection attempts and unsafe or illegal requests are refused before any search or scrape happens. Sensitive subjects are fine when studied for information, history, policy or defence.
@@ -15,6 +17,7 @@ It is a web app with login, a private history of your reports, and Markdown and 
 
 Around that pipeline:
 
+- Public sample reports: visitors can read complete examples without an account (static files in `frontend/src/samples/`).
 - Email and password login through Supabase Auth.
 - Per-user report history (open, delete, search, filter by score).
 - Report export as Markdown or PDF.

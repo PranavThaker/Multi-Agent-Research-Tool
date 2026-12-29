@@ -82,7 +82,7 @@ export default function ReportView({ report, onBack }) {
 
           <div className="flex flex-col gap-gutter-sm">
             <div className="flex flex-wrap items-center gap-gutter-sm font-mono text-mono-sm tabular-nums text-on-surface-variant">
-              <span>{reportCode(id)}</span>
+              <span>{report.sample ? "SAMPLE REPORT" : reportCode(id)}</span>
               {createdAt && (
                 <>
                   <span aria-hidden="true">·</span>

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { PENDING_TOPIC_KEY } from "./Guest.jsx";
 import Icon from "./Icon.jsx";
 import Progress from "./Progress.jsx";
 import ReportTable from "./ReportTable.jsx";
@@ -12,7 +13,9 @@ const EXAMPLES = [
 ];
 
 export default function Dashboard({ running, step, topic, error, rejected, onSubmit, onCancel, history, historyError, onOpen, onDelete, onSeeAll, limitHint }) {
-  const [draft, setDraft] = useState("");
+  // Pre-fill the topic a visitor typed before logging in.
+  const [draft, setDraft] = useState(() => sessionStorage.getItem(PENDING_TOPIC_KEY) || "");
+  useEffect(() => sessionStorage.removeItem(PENDING_TOPIC_KEY), []);
 
   function submit(e) {
     e.preventDefault();

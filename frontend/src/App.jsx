@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase.js";
 import { deleteReport, getReport, listReports, streamResearch } from "./api.js";
-import AuthForm from "./components/AuthForm.jsx";
+import Guest from "./components/Guest.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import Dashboard from "./components/Dashboard.jsx";
 import History from "./components/History.jsx";
@@ -13,12 +13,16 @@ export default function App() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      // Drop the visitor page's #login / #sample hash once signed in.
+      if (next && window.location.hash) history.replaceState(null, "", window.location.pathname);
+      setSession(next);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
   if (session === undefined) return null;
-  if (!session) return <AuthForm />;
+  if (!session) return <Guest />;
   return <Workspace email={session.user.email} />;
 }
 
